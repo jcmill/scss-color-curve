@@ -1,0 +1,145 @@
+@use "sass:color";
+@use "sass:math";
+@use "sass:map";
+@use "sass:list";
+@use "sass:string";
+@use "sass:meta" as meta;
+
+/// strips the unit from a number
+/// @param $value (number) - number to strip unit from
+/// @return (number) unitless number
+@function strip-unit($value) {
+  @return if(
+    math.is-unitless($value),
+    $value,
+    math.div($value, ($value * 0 + 1))
+  );
+}
+
+/// convert rgb color to hexadecimal format
+/// @param $color = the color to convert
+/// @return hexadecimal color value
+@function rgb-to-hex($color) {
+  @return string.unquote("#" + string.slice(color.ie-hex-str($color), 4));
+}
+
+/// get custom color from settings if available
+/// @param $color-key (string) - color key to look up
+/// @param $scale (number) - scale value to look up
+/// @param $settings (map) - color settings map
+/// @return (color || null) - custom color if found, null otherwise
+/// only return a custom color when the exact scale key exists.
+@function get-custom-color($color-key, $scale, $settings) {
+  // map looks like - $settings: ("colors": ("key": ( ... )))
+  @if map.has-key($settings, "colors") and
+    meta.type-of(map.get($settings, "colors")) ==
+    "map"
+  {
+    $colors-map: map.get($settings, "colors");
+    @if map.has-key($colors-map, $color-key) {
+      $custom-colors: map.get($colors-map, $color-key);
+      @if meta.type-of($custom-colors) ==
+        "map" and
+        map.has-key($custom-colors, $scale)
+      {
+        @return map.get($custom-colors, $scale);
+      }
+    }
+  }
+
+  // map looks like -  $settings: ("key": (...))
+  @if map.has-key($settings, $color-key) {
+    $custom-colors: map.get($settings, $color-key);
+    @if meta.type-of($custom-colors) ==
+      "map" and
+      map.has-key($custom-colors, $scale)
+    {
+      @return map.get($custom-colors, $scale);
+    }
+    @if meta.type-of($custom-colors) == "color" {
+      @return $custom-colors;
+    }
+  }
+
+  @return null;
+}
+
+/// get base color from settings or direct color value
+/// @param $color (color || string) - color key or direct color value
+/// @param $scale (map) - scale value
+/// @param $namespace (map) - color settings map
+/// @return base color
+@function get-base-color($color, $scale, $namespace) {
+  // try to return via custom structures
+  $custom: get-custom-color($color, $scale, $namespace);
+  @if $custom != null {
+    @return $custom;
+  }
+
+  // for namespace -> "colors" -> color -> 0
+  @if map.has-key($namespace, "colors") and
+    meta.type-of(map.get($namespace, "colors")) ==
+    "map"
+  {
+    $colors-map: map.get($namespace, "colors");
+    @if map.has-key($colors-map, $color) {
+      $color-map: map.get($colors-map, $color);
+      @if meta.type-of($color-map) == "map" and map.has-key($color-map, 0) {
+        @return map.get($color-map, 0);
+      }
+    }
+  }
+
+  // for namespace -> color (direct)
+  @if map.has-key($namespace, $color) {
+    $val: map.get($namespace, $color);
+    @if meta.type-of($val) == "color" {
+      @return $val;
+    }
+    @if meta.type-of($val) == "map" and map.has-key($val, 0) {
+      @return map.get($val, 0);
+    }
+  }
+  @return $color;
+}
+
+/// calculate color difference for adjustments
+/// @param $base-color (color) - base color to calculate difference from
+/// @return (number) calculated difference
+@function calc-difference($base-color) {
+  $base-saturation: color.channel($base-color, "saturation", $space: hsl);
+  $base-luminance: color.channel($base-color, "lightness", $space: hsl);
+
+  @if (
+    ($base-saturation >= $base-luminance) and
+      ($base-saturation >= 50%) and
+      ($base-saturation <= 100%)
+  ) {
+    @return 100% - $base-saturation;
+  } @else if
+    (
+      ($base-luminance >= $base-saturation) and
+        ($base-luminance >= 50%) and
+        ($base-luminance <= 100%)
+    )
+  {
+    @return 100% - $base-luminance;
+  } @else if
+    (
+      ($base-saturation <= $base-luminance) and
+        ($base-saturation <= 50%) and
+        ($base-saturation >= 0%)
+    )
+  {
+    @return $base-saturation;
+  } @else if
+    (
+      ($base-luminance <= $base-saturation) and
+        ($base-luminance <= 50%) and
+        ($base-luminance >= 0%)
+    )
+  {
+    @return $base-luminance;
+  }
+  @return 1%;
+}

@@ -1,0 +1,96 @@
+@use "sass:color";
+@use "sass:math";
+@use "color-helpers" as helper;
+
+/// apply linear color adjustment
+/// @param $base-color (color) - base color to adjust
+/// @param $scale (number) - scale value
+/// @return Adjusted color
+@function apply-linear-adjustment($base-color, $scale) {
+  @if ($scale == 0) {
+    @return $base-color;
+  }
+  $adjustment: $scale * 5%;
+  @return color.adjust($base-color, $lightness: $adjustment);
+}
+
+/// calculate non-linear saturation adjustment
+/// @param $scale (number) - scale value
+/// @return (number) calculated saturation percentage
+@function calc-nonlinear-saturation($scale) {
+  $absScale: abs($scale);
+  $value: if(
+    $scale > 0,
+    math.div($absScale + math.div($absScale, 2) * (1 + $absScale), 100),
+    math.div(math.div($absScale, 2) * (1 + $absScale), 100)
+  );
+  @return math.percentage($value);
+}
+
+/// calculate initial luminance for non-linear adjustment
+/// @param $scale (number) - scale value
+/// @param $difference (number) - color difference
+/// @param $adjusted-scale (number) - adjusted scale value
+/// @return (number) initial luminance value
+@function calc-initial-luminance($scale, $difference, $adjusted-scale) {
+  $absAdjScale: abs($adjusted-scale);
+  @return if(
+    $scale > 0,
+    $difference * math.div(2, $absAdjScale),
+    1 + (math.div($difference, 5) * math.div(1, $absAdjScale))
+  );
+}
+
+/// apply non-linear color adjustment
+/// @param $base-color (color) - base color to adjust
+/// @param $scale (number) - scale value
+/// @param $difference (number) - color difference
+/// @param $gradient-scale (number) - gradient scale
+/// @return adjusted color
+@function apply-nonlinear-adjustment(
+  $base-color,
+  $scale,
+  $difference,
+  $gradient-scale
+) {
+  $adjusted-scale: math.div(
+    helper.strip-unit($difference),
+    math.div($gradient-scale, 2)
+  );
+
+  // if no measurable difference, fall back to linear adjustment
+  // avoid division-by-zero or NaN from further non-linear math
+  @if helper.strip-unit($difference) == 0 {
+    @return apply-linear-adjustment($base-color, $scale);
+  }
+
+  $new-saturation: calc-nonlinear-saturation($scale);
+  $new-luminance: calc-initial-luminance($scale, $difference, $adjusted-scale);
+
+  // apply iterative adjustments
+  $i: if($scale > 0, 1, 0);
+  $end: $scale;
+  @while if($scale > 0, $i < $end, $i > $end) {
+    @if ($scale > 0) {
+      $new-luminance: $new-luminance +
+        $i +
+        math.div($scale, 10) +
+        ($difference * math.div(2, abs($adjusted-scale)));
+      $i: $i + 1;
+    } @else {
+      $new-luminance: math.div($new-luminance, 1) -
+        $i -
+        math.div($scale, 10) +
+        ($difference * math.div(1, abs($adjusted-scale)));
+      $i: $i - 1;
+    }
+  }
+
+  $new-luminance: if($scale < 0, -$new-luminance, $new-luminance);
+
+  @return color.adjust(
+    $base-color,
+    $saturation: $new-saturation,
+    $lightness: $new-luminance
+  );
+}
