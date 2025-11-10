@@ -4,7 +4,6 @@
 @use "sass:meta" as meta;
 @use "./color-helpers" as helper;
 @use "./color-adjustments" as adjust;
-@use "variables" as *;
 
 /// redefine outside if needed for greater independance -
 /// invert (default: false) - if true, dark colors = postives and light colors = negative
